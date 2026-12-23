@@ -1,0 +1,38 @@
+name: Switch Android APK
+on:
+  push:
+    branches: [switch-menu-performance]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-ci-gradle
+        with:
+          cache-scope: android-switch
+          cache-read-only: 'true'
+          cache-encryption-key: ''
+          persist-configuration-cache: 'false'
+      - name: Build optimized APK
+        run: bash gradlew :androidApp:assembleStandardBenchmark --no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - name: Check ARM64 support and signature
+        run: |
+          set -eu
+          cp androidApp/build/outputs/apk/standard/benchmark/*.apk Metrolist-Switch.apk
+          unzip -Z1 Metrolist-Switch.apk > files.txt
+          grep '^lib/arm64-v8a/.*\.so$' files.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose Metrolist-Switch.apk
+          sha256sum Metrolist-Switch.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Metrolist-Switch
+          path: Metrolist-Switch.apk
+          if-no-files-found: error
